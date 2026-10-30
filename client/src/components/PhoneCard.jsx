@@ -1,8 +1,24 @@
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 
 export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
+  const navigate = useNavigate();
+  const openDetails = () => navigate(`/phone/${phone.id}`);
+
+  const handleKeyDown = (event) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      openDetails();
+    }
+  };
+
   return (
-    <article className="phone-card">
+    <article
+      className="phone-card"
+      onClick={openDetails}
+      onKeyDown={handleKeyDown}
+      role="link"
+      tabIndex="0"
+    >
       <div className="phone-card__image" aria-hidden="true">
         {phone.brand}
       </div>
@@ -15,8 +31,13 @@ export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
         </p>
         <strong>€{phone.price}</strong>
         <div className="phone-card__actions">
-          <Link to={`/phone/${phone.id}`}>View details</Link>
-          <button type="button" onClick={() => onToggleFavourite(phone.id)}>
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onToggleFavourite(phone.id);
+            }}
+          >
             {isFavourite ? "Remove favourite" : "Add to favourites"}
           </button>
         </div>

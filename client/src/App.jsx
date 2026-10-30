@@ -96,7 +96,7 @@ function Favourites({ favouriteIds, onToggleFavourite }) {
       ) : (
         <div className="empty-state">
           <p>You do not have any favourite phones yet.</p>
-          <Link to="/">Browse phones</Link>
+          <Link className="button-link" to="/">Browse phones</Link>
         </div>
       )}
     </section>
@@ -107,7 +107,7 @@ function PhoneDetails({ favouriteIds, onToggleFavourite }) {
   const phone = phones[0];
   return (
     <article>
-      <Link to="/">Back to phones</Link>
+      <Link className="button-link" to="/">Back to phones</Link>
       <p className="eyebrow">{phone.brand}</p>
       <h1>{phone.model}</h1>
       <p>{phone.description}</p>
@@ -137,7 +137,9 @@ function FormPage({ register = false }) {
       </form>
       <p>
         {register ? "Already have an account? " : "New to Phone Sniffer? "}
-        <Link to={register ? "/login" : "/register"}>{register ? "Log in" : "Create an account"}</Link>
+        <Link className="button-link" to={register ? "/login" : "/register"}>
+          {register ? "Log in" : "Create an account"}
+        </Link>
       </p>
     </section>
   );
