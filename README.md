@@ -57,9 +57,9 @@ This can be found noramlly at:
 - Added reusable phone card components
 - Connected Express to sevre the React production build
 - Added client-side routing for the main pages
+- Database and seed data created
 
 ### In Progress
-- Database and Schema
 - Authenication and sessions
 - Profile Management
 - Persistent favourites
