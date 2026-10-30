@@ -1,3 +1,4 @@
+//temp file to fill cards
 export const phones = [
   {
     id: "pixel-9",
