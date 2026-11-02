@@ -1,15 +1,32 @@
 import { useEffect, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 
 export default function Layout({ children }) {
   const [isDarkMode, setIsDarkMode] = useState(
     () => window.localStorage.getItem("phone-sniffer-theme") === "dark",
   );
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const location = useLocation();
 
   useEffect(() => {
     document.body.classList.toggle("dark-mode", isDarkMode);
     window.localStorage.setItem("phone-sniffer-theme", isDarkMode ? "dark" : "light");
   }, [isDarkMode]);
+
+  // Close the mobile menu whenever the user navigates to another page.
+  useEffect(() => {
+    setIsMenuOpen(false);
+  }, [location.pathname]);
+
+  // Let the Escape key close the mobile menu.
+  useEffect(() => {
+    if (!isMenuOpen) return undefined;
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape") setIsMenuOpen(false);
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [isMenuOpen]);
 
   return (
     <>
@@ -18,7 +35,7 @@ export default function Layout({ children }) {
           <NavLink className="site-title" to="/">
             Phone Sniffer
           </NavLink>
-          <nav aria-label="Main navigation">
+          <nav id="main-nav" className={isMenuOpen ? "nav--open" : ""} aria-label="Main navigation">
             <NavLink to="/">Home</NavLink>
             <NavLink to="/compare">Compare Phones</NavLink>
             <NavLink to="/favourites">Favourites</NavLink>
@@ -38,6 +55,18 @@ export default function Layout({ children }) {
             <span className="theme-toggle__track" aria-hidden="true">
               <span className="theme-toggle__thumb" />
             </span>
+          </button>
+          <button
+            className={`menu-button${isMenuOpen ? " menu-button--open" : ""}`}
+            type="button"
+            onClick={() => setIsMenuOpen((current) => !current)}
+            aria-label={isMenuOpen ? "Close menu" : "Open menu"}
+            aria-expanded={isMenuOpen}
+            aria-controls="main-nav"
+          >
+            <span className="menu-button__bar" aria-hidden="true" />
+            <span className="menu-button__bar" aria-hidden="true" />
+            <span className="menu-button__bar" aria-hidden="true" />
           </button>
         </div>
       </header>
