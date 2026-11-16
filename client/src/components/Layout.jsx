@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 
-export default function Layout({ children }) {
+export default function Layout({ children, user }) {
   const [isDarkMode, setIsDarkMode] = useState(
     () => window.localStorage.getItem("phone-sniffer-theme") === "dark",
   );
@@ -39,8 +39,8 @@ export default function Layout({ children }) {
             <NavLink to="/">Home</NavLink>
             <NavLink to="/compare">Compare Phones</NavLink>
             <NavLink to="/favourites">Favourites</NavLink>
-            <NavLink to="/profile">Profile</NavLink>
-            <NavLink to="/login">Log in</NavLink>
+            {/* Logged in: show Profile. Logged out: show Log in instead. */}
+            {user ? <NavLink to="/profile">Profile</NavLink> : <NavLink to="/login">Log in</NavLink>}
           </nav>
           <button
             className="theme-toggle"
