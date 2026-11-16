@@ -27,15 +27,26 @@ The project uses Node.js with Express for the backend of the website, and a Post
 
 The backend files are located in the root directory and the `db/` directory:
 
-```text
+```
 server.js
 .env.example
 db/
   pool.js
   schema.sql
   seed.sql
+routes/
+  users.js
+  auth.js
 ```
-The Express server in `server.js` serves the React production build and provides the API. There is currently one API route, `GET /api/phones`, which returns the phones from the database. The database connection is set up in `db/pool.js` using `pg`, and the tables and sample data are created by `db/schema.sql` and `db/seed.sql`.
+The Express server in `server.js` serves the React production build and provides the API. The database connection is set up in `db/pool.js` using `pg`, and the tables and sample data are created by `db/schema.sql` and `db/seed.sql`.
+
+API routes:
+- `GET /api/phones`: returns the phones from the database
+- `POST /api/users`: creates a new user account
+- `GET /api/users/:id`: returns a user's details
+- `PUT /api/users/:id`: updates a user's display name
+- `DELETE /api/users/:id`: deletes a user account
+- `POST /api/auth/login`: logs a user in
 
 
 ## Database setup (PostgreSQL)
@@ -59,7 +70,8 @@ To run the React frontend during development
 ```npm run dev```
 
 To run the Express API alongside it (in a second terminal):
-```node server.js```
+```npm run dev:server```
+
 
 Test the database connection at:
 ```http://localhost:3000/api/phones```
@@ -86,14 +98,30 @@ This can be found noramlly at:
 - Added reusable phone card components
 - Connected Express to sevre the React production build
 - Added client-side routing for the main pages
+
+12/11/2026
 - Created the PostgreSQL database with 7 tables (users, brands, phones, retailers, offers, favourites, reviews)
 - Added `db/schema.sql` and `db/seed.sql` to create and populate the database
 - Connected Express to PostgreSQL using `db/pool.js` and a `.env` file
 - Added the first API endpoint: `GET /api/phones`
 
+16/11/2026
+- Added a Vite proxy so the React dev server (port 5173) can reach the Express API (port 3000)
+- Added full CRUD for user accounts, all triggered from the frontend:
+    - Create: Register form saves a new user (`POST /api/users`)
+    - Read: Profile page loads the user's details from the database (`GET /api/users/:id`)
+    - Update: Profile page "Edit name" changes the display name (`PUT /api/users/:id`)
+    - Delete: Profile page "Delete account" removes the user (`DELETE /api/users/:id`)
+- Passwords are hashed with bcrypt before being stored
+- Added login that checks the email and password against the database (`POST /api/auth/login`)
+- Profile page is only available to logged-in users; logged-out users are redirected to Log in
+- Navigation shows "Profile" when logged in and "Log in" when logged out
+- The logged-in user stays logged in after a page refresh (saved in the browser)
+- Added success and error messages to the Register, Log in and Profile pages
+
+
 ### In Progress
-- Authenication and sessions
-- Profile Management
+- Server-side sessions (protecting the API routes so only the logged-in user can change their own account)
 - Persistent favourites
 - External REST API integration
 - Search filters, sorting, and pagination

@@ -23,6 +23,12 @@ app.get("/api/phones", async (req, res) => {
   }
 });
 
+// User accounts: create, read, update and delete (see routes/users.js).
+app.use("/api/users", require("./routes/users"));
+
+// Logging in (see routes/auth.js).
+app.use("/api/auth", require("./routes/auth"));
+
 // ---------- Catch-all: send the front end for anything else ----------
 app.get("/{*splat}", (req, res) => {
   res.sendFile(path.join(clientDistPath, "index.html"));
