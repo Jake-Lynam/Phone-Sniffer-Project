@@ -1,13 +1,22 @@
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router-dom";
 import Layout from "./components/Layout";
 import PhoneCard from "./components/PhoneCard";
-import { phones } from "./data/phones";
+import { api, formatPrice } from "./api";
 
-function PhoneGrid({ favouriteIds, onToggleFavourite, filteredPhones = phones }) {
+function PhoneGrid({ phones, favouriteIds, onToggleFavourite }) {
   return (
     <div className="phone-grid">
-      {filteredPhones.map((phone) => (
+      {phones.map((phone) => (
         <PhoneCard
           key={phone.id}
           phone={phone}
@@ -19,11 +28,72 @@ function PhoneGrid({ favouriteIds, onToggleFavourite, filteredPhones = phones })
   );
 }
 
+// ---------- PUBLIC: search and filter phones ----------
+// The filters are kept in the address bar (e.g. /?q=pixel&sort=price_asc), so a
+// search can be bookmarked or shared, and works without logging in.
+const SORT_LABELS = {
+  score: "Best quality score",
+  price_asc: "Price: low to high",
+  price_desc: "Price: high to low",
+  newest: "Newest",
+  name: "Name (A-Z)",
+};
+
 function Home({ favouriteIds, onToggleFavourite }) {
-  const [query, setQuery] = useState("");
-  const filteredPhones = phones.filter((phone) =>
-    `${phone.brand} ${phone.model}`.toLowerCase().includes(query.toLowerCase()),
-  );
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [phones, setPhones] = useState([]);
+  const [brands, setBrands] = useState([]);
+  // "loading", "ready" or "error".
+  const [status, setStatus] = useState("loading");
+
+  const filters = {
+    q: searchParams.get("q") || "",
+    brand: searchParams.get("brand") || "",
+    os: searchParams.get("os") || "",
+    maxPrice: searchParams.get("maxPrice") || "",
+    minStorage: searchParams.get("minStorage") || "",
+    sort: searchParams.get("sort") || "score",
+  };
+
+  // Changing a filter updates the address bar; the effect below then reloads the results.
+  const setFilter = (name, value) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setSearchParams(next, { replace: true });
+  };
+
+  // Load the brand list for the brand filter once.
+  useEffect(() => {
+    api("/phones/brands")
+      .then(({ ok, data }) => ok && setBrands(data))
+      .catch(() => {});
+  }, []);
+
+  // Ask the server for matching phones whenever the filters change.
+  // The short delay waits for the user to stop typing before searching.
+  const queryString = searchParams.toString();
+  useEffect(() => {
+    let cancelled = false;
+    setStatus("loading");
+    const timer = setTimeout(async () => {
+      try {
+        const { ok, data } = await api(`/phones?${queryString}`);
+        if (cancelled) return;
+        if (!ok) throw new Error("Request failed");
+        setPhones(data);
+        setStatus("ready");
+      } catch {
+        if (!cancelled) setStatus("error");
+      }
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [queryString]);
+
+  const hasFilters = queryString !== "";
 
   return (
     <>
@@ -35,103 +105,306 @@ function Home({ favouriteIds, onToggleFavourite }) {
         <input
           id="phone-search"
           type="search"
-          placeholder="e.g. iPhone 15"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          placeholder="e.g. iPhone 16"
+          value={filters.q}
+          onChange={(event) => setFilter("q", event.target.value)}
         />
       </section>
+
+      <section className="filters" aria-label="Filter phones">
+        <label>
+          Brand
+          <select value={filters.brand} onChange={(event) => setFilter("brand", event.target.value)}>
+            <option value="">All brands</option>
+            {brands.map((brand) => <option key={brand} value={brand}>{brand}</option>)}
+          </select>
+        </label>
+        <label>
+          Operating system
+          <select value={filters.os} onChange={(event) => setFilter("os", event.target.value)}>
+            <option value="">Any</option>
+            <option value="Android">Android</option>
+            <option value="iOS">iOS</option>
+          </select>
+        </label>
+        <label>
+          Max price (€)
+          <input
+            type="number"
+            min="0"
+            step="50"
+            inputMode="numeric"
+            placeholder="Any"
+            value={filters.maxPrice}
+            onChange={(event) => setFilter("maxPrice", event.target.value)}
+          />
+        </label>
+        <label>
+          Min storage
+          <select value={filters.minStorage} onChange={(event) => setFilter("minStorage", event.target.value)}>
+            <option value="">Any</option>
+            <option value="128">128 GB+</option>
+            <option value="256">256 GB+</option>
+            <option value="512">512 GB+</option>
+          </select>
+        </label>
+        <label>
+          Sort by
+          <select value={filters.sort} onChange={(event) => setFilter("sort", event.target.value)}>
+            {Object.entries(SORT_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+        {hasFilters && (
+          <button type="button" className="filters__clear" onClick={() => setSearchParams({}, { replace: true })}>
+            Clear filters
+          </button>
+        )}
+      </section>
+
       <section>
         <div className="section-heading">
-          <h2>Featured phones</h2>
-          <span>{filteredPhones.length} phones</span>
+          <h2>{hasFilters ? "Search results" : "All phones"}</h2>
+          <span>{status === "ready" ? `${phones.length} phones` : ""}</span>
         </div>
-        <PhoneGrid
-          favouriteIds={favouriteIds}
-          onToggleFavourite={onToggleFavourite}
-          filteredPhones={filteredPhones}
-        />
+        {status === "loading" && phones.length === 0 && <p role="status">Loading phones...</p>}
+        {status === "error" && (
+          <p className="form-message form-message--error" role="alert">
+            Could not load phones from the server.
+          </p>
+        )}
+        {status !== "error" && phones.length > 0 && (
+          <PhoneGrid phones={phones} favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} />
+        )}
+        {status === "ready" && phones.length === 0 && (
+          <div className="empty-state"><p>No phones match your search.</p></div>
+        )}
       </section>
     </>
   );
 }
 
+// ---------- PUBLIC: compare two phones side by side ----------
 function Compare() {
+  const [phones, setPhones] = useState([]);
+  const [selectedIds, setSelectedIds] = useState([null, null]);
+
+  useEffect(() => {
+    api("/phones")
+      .then(({ ok, data }) => {
+        if (!ok) return;
+        setPhones(data);
+        setSelectedIds([data[0]?.id ?? null, data[1]?.id ?? null]);
+      })
+      .catch(() => {});
+  }, []);
+
+  const selected = selectedIds.map((id) => phones.find((phone) => phone.id === id));
+  const rows = [
+    ["Brand", (p) => p.brand],
+    ["Lowest price", (p) => formatPrice(p.lowest_price)],
+    ["Release year", (p) => p.release_year],
+    ["Operating system", (p) => p.os],
+    ["Screen", (p) => `${p.screen_in}"`],
+    ["Chipset", (p) => p.chipset],
+    ["RAM", (p) => `${p.ram_gb} GB`],
+    ["Storage", (p) => `${p.storage_gb} GB`],
+    ["Battery", (p) => `${p.battery_mah} mAh`],
+    ["Camera", (p) => `${p.camera_mp} MP`],
+    ["Quality score", (p) => `${p.quality_score}/100`],
+  ];
+
   return (
     <section>
       <p className="eyebrow">Compare</p>
       <h1>Compare phones</h1>
       <p>Select phones to compare their specifications.</p>
-      <div className="comparison-table">
-        <div className="comparison-row comparison-row--heading">
-          <strong>Specification</strong>
-          {phones.slice(0, 2).map((phone) => <strong key={phone.id}>{phone.model}</strong>)}
-        </div>
-        {[
-          ["Brand", "brand"],
-          ["Price", "price"],
-          ["Storage", "storage"],
-          ["Operating system", "system"],
-          ["Rating", "rating"],
-        ].map(([label, key]) => (
-          <div className="comparison-row" key={key}>
-            <strong>{label}</strong>
-            {phones.slice(0, 2).map((phone) => (
-              <span key={phone.id}>{key === "price" ? `€${phone[key]}` : phone[key]}</span>
-            ))}
-          </div>
+      <div className="compare-pickers">
+        {[0, 1].map((slot) => (
+          <label key={slot}>
+            Phone {slot + 1}
+            <select
+              value={selectedIds[slot] ?? ""}
+              onChange={(event) => {
+                const next = [...selectedIds];
+                next[slot] = Number(event.target.value);
+                setSelectedIds(next);
+              }}
+            >
+              {phones.map((phone) => (
+                <option key={phone.id} value={phone.id}>{phone.brand} {phone.model}</option>
+              ))}
+            </select>
+          </label>
         ))}
       </div>
-    </section>
-  );
-}
-
-function Favourites({ favouriteIds, onToggleFavourite }) {
-  const favouritePhones = phones.filter((phone) => favouriteIds.includes(phone.id));
-  return (
-    <section>
-      <p className="eyebrow">Saved phones</p>
-      <h1>My favourites</h1>
-      {favouritePhones.length ? (
-        <PhoneGrid favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} filteredPhones={favouritePhones} />
-      ) : (
-        <div className="empty-state">
-          <p>You do not have any favourite phones yet.</p>
-          <Link className="button-link" to="/">Browse phones</Link>
+      {selected[0] && selected[1] && (
+        <div className="comparison-table">
+          <div className="comparison-row comparison-row--heading">
+            <strong>Specification</strong>
+            {selected.map((phone, slot) => <strong key={slot}>{phone.model}</strong>)}
+          </div>
+          {rows.map(([label, getValue]) => (
+            <div className="comparison-row" key={label}>
+              <strong>{label}</strong>
+              {selected.map((phone, slot) => <span key={slot}>{getValue(phone)}</span>)}
+            </div>
+          ))}
         </div>
       )}
     </section>
   );
 }
 
+// ---------- PRIVATE: the logged-in user's favourites ----------
+// Only reachable when logged in (see RequireLogin below), and the data comes
+// from GET /api/favourites, which the server also protects.
+function Favourites({ favouriteIds, onToggleFavourite, onSessionExpired }) {
+  const [phones, setPhones] = useState([]);
+  const [status, setStatus] = useState("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    api("/favourites")
+      .then(({ ok, status: code, data }) => {
+        if (cancelled) return;
+        if (code === 401) return onSessionExpired();
+        if (!ok) throw new Error("Request failed");
+        setPhones(data);
+        setStatus("ready");
+      })
+      .catch(() => !cancelled && setStatus("error"));
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Hide a phone straight away when it is removed from favourites.
+  const favouritePhones = phones.filter((phone) => favouriteIds.includes(phone.id));
+
+  return (
+    <section>
+      <p className="eyebrow">Saved phones</p>
+      <h1>My favourites</h1>
+      {status === "loading" && <p role="status">Loading your favourites...</p>}
+      {status === "error" && (
+        <p className="form-message form-message--error" role="alert">Could not load your favourites.</p>
+      )}
+      {status === "ready" && (favouritePhones.length ? (
+        <PhoneGrid phones={favouritePhones} favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} />
+      ) : (
+        <div className="empty-state">
+          <p>You do not have any favourite phones yet.</p>
+          <Link className="button-link" to="/">Browse phones</Link>
+        </div>
+      ))}
+    </section>
+  );
+}
+
+// ---------- PUBLIC: one phone with its offers and reviews ----------
 function PhoneDetails({ favouriteIds, onToggleFavourite }) {
-  const phone = phones[0];
+  const { id } = useParams();
+  const [phone, setPhone] = useState(null);
+  // "loading", "ready", "notfound" or "error".
+  const [status, setStatus] = useState("loading");
+
+  useEffect(() => {
+    let cancelled = false;
+    setStatus("loading");
+    api(`/phones/${encodeURIComponent(id)}`)
+      .then(({ ok, status: code, data }) => {
+        if (cancelled) return;
+        if (code === 404 || code === 400) return setStatus("notfound");
+        if (!ok) throw new Error("Request failed");
+        setPhone(data);
+        setStatus("ready");
+      })
+      .catch(() => !cancelled && setStatus("error"));
+    return () => {
+      cancelled = true;
+    };
+  }, [id]);
+
+  if (status === "loading") return <p role="status">Loading phone...</p>;
+  if (status !== "ready") {
+    return (
+      <section>
+        <p>{status === "notfound" ? "That phone could not be found." : "Could not load this phone."}</p>
+        <Link className="button-link" to="/">Back to phones</Link>
+      </section>
+    );
+  }
+
   return (
     <article>
       <Link className="button-link" to="/">Back to phones</Link>
       <p className="eyebrow">{phone.brand}</p>
       <h1>{phone.model}</h1>
-      <p>{phone.description}</p>
       <dl className="details-list">
-        <dt>Price</dt><dd>€{phone.price}</dd>
-        <dt>Storage</dt><dd>{phone.storage}</dd>
-        <dt>Operating system</dt><dd>{phone.system}</dd>
-        <dt>Rating</dt><dd>{phone.rating}/5</dd>
+        <dt>Lowest price</dt><dd>{formatPrice(phone.lowest_price)}</dd>
+        <dt>Release year</dt><dd>{phone.release_year}</dd>
+        <dt>Operating system</dt><dd>{phone.os}</dd>
+        <dt>Screen</dt><dd>{phone.screen_in}"</dd>
+        <dt>Chipset</dt><dd>{phone.chipset}</dd>
+        <dt>RAM</dt><dd>{phone.ram_gb} GB</dd>
+        <dt>Storage</dt><dd>{phone.storage_gb} GB</dd>
+        <dt>Battery</dt><dd>{phone.battery_mah} mAh</dd>
+        <dt>Camera</dt><dd>{phone.camera_mp} MP</dd>
+        <dt>Quality score</dt><dd>{phone.quality_score}/100</dd>
+        <dt>User rating</dt>
+        <dd>{phone.avg_rating != null ? `${phone.avg_rating}/5 (${phone.review_count} reviews)` : "No reviews yet"}</dd>
       </dl>
       <button type="button" onClick={() => onToggleFavourite(phone.id)}>
         {favouriteIds.includes(phone.id) ? "Remove favourite" : "Add to favourites"}
       </button>
+
+      <h2>Where to buy</h2>
+      {phone.offers.length ? (
+        <ul className="offer-list">
+          {phone.offers.map((offer) => (
+            <li key={offer.retailer}>
+              <span>{offer.retailer}</span>
+              <strong>{formatPrice(offer.price_eur)}</strong>
+              <a href={offer.url} target="_blank" rel="noopener noreferrer">View offer</a>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No retailers are selling this phone right now.</p>
+      )}
+
+      <h2>Reviews</h2>
+      {phone.reviews.length ? (
+        <ul className="review-list">
+          {phone.reviews.map((review) => (
+            <li key={review.id}>
+              <strong>{review.display_name}</strong> · {review.rating}/5
+              {review.body && <p>{review.body}</p>}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p>No reviews yet.</p>
+      )}
     </article>
   );
 }
 
 function FormPage({ register = false, onLogin }) {
   const navigate = useNavigate();
+  const location = useLocation();
   // What the user has typed into each box.
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   // Feedback shown under the form: { type: "success" | "error", text: "..." }.
-  const [message, setMessage] = useState(null);
+  // A private page that sent the user here can pass a message to show first.
+  const [message, setMessage] = useState(
+    location.state?.message ? { type: "error", text: location.state.message } : null,
+  );
   // True while waiting for the server, so the button can't be clicked twice.
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -144,15 +417,13 @@ function FormPage({ register = false, onLogin }) {
 
     try {
       // Register: CREATE a new user.  Log in: check the email and password.
-      // "/api/..." goes through the Vite proxy to Express on port 3000.
-      const response = await fetch(register ? "/api/users" : "/api/auth/login", {
+      // Either way the server starts a session (a cookie) if it succeeds.
+      const { ok, data } = await api(register ? "/users" : "/auth/login", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(register ? { name, email, password } : { email, password }),
+        body: register ? { name, email, password } : { email, password },
       });
-      const data = await response.json().catch(() => ({}));
 
-      if (!response.ok) {
+      if (!ok) {
         // The server replied with an error, e.g. "Email already registered"
         // or "Incorrect email or password".
         const fallback = register ? "Could not create your account." : "Could not log in.";
@@ -161,9 +432,9 @@ function FormPage({ register = false, onLogin }) {
       }
 
       // Success: the server sends back the user (without the password).
-      // Log them in and take them to their profile.
+      // Go back to the private page that sent them here, or to their profile.
       onLogin(data);
-      navigate("/profile");
+      navigate(location.state?.from || "/profile", { replace: true });
     } catch {
       // The request never reached the server (e.g. Express isn't running).
       setMessage({ type: "error", text: "Could not reach the server. Please try again." });
@@ -180,7 +451,7 @@ function FormPage({ register = false, onLogin }) {
         {register && (
           <label>
             Name
-            <input type="text" value={name} onChange={(event) => setName(event.target.value)} required />
+            <input type="text" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} required />
           </label>
         )}
         <label>
@@ -208,7 +479,7 @@ function FormPage({ register = false, onLogin }) {
       </form>
       <p>
         {register ? "Already have an account? " : "New to Phone Sniffer? "}
-        <Link className="button-link" to={register ? "/login" : "/register"}>
+        <Link className="button-link" to={register ? "/login" : "/register"} state={location.state}>
           {register ? "Log in" : "Create an account"}
         </Link>
       </p>
@@ -216,32 +487,31 @@ function FormPage({ register = false, onLogin }) {
   );
 }
 
+// ---------- PRIVATE: the logged-in user's profile ----------
 function Profile({ user, onUserLoaded, onLogout }) {
   const navigate = useNavigate();
   // "loading" while asking the server, "ready" once the details arrive, or "error".
   const [status, setStatus] = useState("loading");
 
-  // READ: fetch the latest details for this user from the database
-  // every time the Profile page opens.
+  // READ: fetch the latest details for the logged-in user every time the
+  // Profile page opens. The server works out who that is from the session.
   useEffect(() => {
     let cancelled = false;
 
     async function loadProfile() {
       setStatus("loading");
       try {
-        const response = await fetch(`/api/users/${user.id}`);
+        const { ok, status: code, data } = await api("/users/me");
         if (cancelled) return;
 
-        if (response.status === 404) {
-          // The account no longer exists in the database, so log out.
+        if (code === 401) {
+          // The session has ended (or the account no longer exists), so log out.
           onLogout();
           navigate("/login", { replace: true });
           return;
         }
-        if (!response.ok) throw new Error("Request failed");
+        if (!ok) throw new Error("Request failed");
 
-        const data = await response.json();
-        if (cancelled) return;
         onUserLoaded(data);
         setStatus("ready");
       } catch {
@@ -258,17 +528,24 @@ function Profile({ user, onUserLoaded, onLogout }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
 
-  const handleLogout = () => {
-    onLogout();
-    navigate("/");
-  };
-
   // Feedback for edit/delete: { type: "success" | "error", text: "..." }.
   const [message, setMessage] = useState(null);
   const [isEditing, setIsEditing] = useState(false);
   const [newName, setNewName] = useState("");
-  // True while an update or delete is waiting for the server.
+  // True while an update, delete or log out is waiting for the server.
   const [isBusy, setIsBusy] = useState(false);
+
+  // LOG OUT: ask the server to destroy the session.
+  const handleLogout = async () => {
+    setIsBusy(true);
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } catch {
+      // Even if the server can't be reached, forget the user in this browser.
+    }
+    onLogout();
+    navigate("/");
+  };
 
   const startEditing = () => {
     setNewName(user.display_name);
@@ -282,13 +559,8 @@ function Profile({ user, onUserLoaded, onLogout }) {
     setIsBusy(true);
     setMessage(null);
     try {
-      const response = await fetch(`/api/users/${user.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newName }),
-      });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
+      const { ok, data } = await api("/users/me", { method: "PUT", body: { name: newName } });
+      if (!ok) {
         setMessage({ type: "error", text: data.error || "Could not update your name." });
         return;
       }
@@ -313,14 +585,13 @@ function Profile({ user, onUserLoaded, onLogout }) {
     setIsBusy(true);
     setMessage(null);
     try {
-      const response = await fetch(`/api/users/${user.id}`, { method: "DELETE" });
-      if (!response.ok && response.status !== 404) {
-        const data = await response.json().catch(() => ({}));
+      const { ok, status: code, data } = await api("/users/me", { method: "DELETE" });
+      if (!ok && code !== 401) {
         setMessage({ type: "error", text: data.error || "Could not delete your account." });
         setIsBusy(false);
         return;
       }
-      // Deleted (or already gone): log out and go back to the home page.
+      // Deleted (or already logged out): go back to the home page.
       onLogout();
       navigate("/", { replace: true });
     } catch {
@@ -368,6 +639,7 @@ function Profile({ user, onUserLoaded, onLogout }) {
         </form>
       ) : (
         <div className="profile-actions">
+          <Link className="button-link" to="/favourites">My favourites</Link>
           <button type="button" onClick={startEditing} disabled={isBusy}>Edit name</button>
           <button type="button" onClick={handleLogout} disabled={isBusy}>Log out</button>
           <button type="button" className="button-danger" onClick={handleDeleteAccount} disabled={isBusy}>
@@ -385,52 +657,114 @@ function Profile({ user, onUserLoaded, onLogout }) {
   );
 }
 
-// Key used to remember the logged-in user in the browser between page reloads.
-const USER_STORAGE_KEY = "phone-sniffer-user";
-
-function loadSavedUser() {
-  try {
-    return JSON.parse(window.localStorage.getItem(USER_STORAGE_KEY)) || null;
-  } catch {
-    return null;
+// Wraps private pages. While the login check is running it shows a short message;
+// if nobody is logged in it sends them to Log in (and back here afterwards).
+// This only improves the experience: the real protection is requireLogin on the server.
+function RequireLogin({ user, authChecked, children }) {
+  const location = useLocation();
+  if (!authChecked) return <p role="status">Checking your login...</p>;
+  if (!user) {
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location.pathname, message: "Please log in to see that page." }}
+      />
+    );
   }
+  return children;
 }
 
 export default function App() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
   // The logged-in user ({ id, email, display_name, ... }), or null if nobody is logged in.
-  const [user, setUser] = useState(loadSavedUser);
-
-  // Keep the browser's copy in sync whenever someone logs in or out.
-  useEffect(() => {
-    try {
-      if (user) window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(user));
-      else window.localStorage.removeItem(USER_STORAGE_KEY);
-    } catch {
-      // Storage can be blocked (e.g. private browsing); the app still works without it.
-    }
-  }, [user]);
-
+  const [user, setUser] = useState(null);
+  // False until the server has told us whether there is a session.
+  const [authChecked, setAuthChecked] = useState(false);
+  // Ids of the logged-in user's favourite phones (from the database).
   const [favouriteIds, setFavouriteIds] = useState([]);
-  const onToggleFavourite = (id) => {
-    setFavouriteIds((current) =>
-      current.includes(id) ? current.filter((favouriteId) => favouriteId !== id) : [...current, id],
-    );
+
+  // When the website loads, ask the server who is logged in. The session cookie
+  // is sent automatically; 401 means nobody is logged in.
+  useEffect(() => {
+    api("/users/me")
+      .then(({ ok, data }) => setUser(ok ? data : null))
+      .catch(() => setUser(null))
+      .finally(() => setAuthChecked(true));
+  }, []);
+
+  // Load the user's favourites whenever someone logs in; clear them on log out.
+  useEffect(() => {
+    if (!user) {
+      setFavouriteIds([]);
+      return;
+    }
+    api("/favourites")
+      .then(({ ok, data }) => ok && setFavouriteIds(data.map((phone) => phone.id)))
+      .catch(() => {});
+  }, [user?.id]);
+
+  // Called when the server says the session has ended.
+  const handleSessionExpired = () => {
+    setUser(null);
+    navigate("/login", { replace: true, state: { from: location.pathname, message: "Please log in again." } });
   };
+
+  // Favourites are saved in the database, so they need an account.
+  const onToggleFavourite = async (phoneId) => {
+    if (!user) {
+      navigate("/login", { state: { from: location.pathname, message: "Log in to save favourites." } });
+      return;
+    }
+
+    const isFavourite = favouriteIds.includes(phoneId);
+    try {
+      const { ok, status } = isFavourite
+        ? await api(`/favourites/${phoneId}`, { method: "DELETE" })
+        : await api("/favourites", { method: "POST", body: { phoneId } });
+
+      if (status === 401) return handleSessionExpired();
+      // 404 on delete means it was already gone, which is what we wanted.
+      if (!ok && !(isFavourite && status === 404)) return;
+
+      setFavouriteIds((current) =>
+        isFavourite ? current.filter((id) => id !== phoneId) : [...current, phoneId],
+      );
+    } catch {
+      // Server unreachable: leave the favourite as it was.
+    }
+  };
+
+  const favouriteProps = { favouriteIds, onToggleFavourite };
 
   return (
     <Layout user={user}>
       <Routes>
-        <Route path="/" element={<Home favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} />} />
+        {/* Public pages: anyone can search, compare and view phones. */}
+        <Route path="/" element={<Home {...favouriteProps} />} />
         <Route path="/compare" element={<Compare />} />
-        <Route path="/favourites" element={<Favourites favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} />} />
-        <Route path="/phone/:id" element={<PhoneDetails favouriteIds={favouriteIds} onToggleFavourite={onToggleFavourite} />} />
+        <Route path="/phone/:id" element={<PhoneDetails {...favouriteProps} />} />
         {/* The keys make React start each form fresh when switching between the two pages. */}
         <Route path="/login" element={<FormPage key="login" onLogin={setUser} />} />
         <Route path="/register" element={<FormPage key="register" register onLogin={setUser} />} />
-        {/* Only logged-in users can see Profile; everyone else is sent to Log in. */}
+        {/* Private pages: only logged-in users; everyone else is sent to Log in. */}
+        <Route
+          path="/favourites"
+          element={
+            <RequireLogin user={user} authChecked={authChecked}>
+              <Favourites {...favouriteProps} onSessionExpired={handleSessionExpired} />
+            </RequireLogin>
+          }
+        />
         <Route
           path="/profile"
-          element={user ? <Profile user={user} onUserLoaded={setUser} onLogout={() => setUser(null)} /> : <Navigate to="/login" replace />}
+          element={
+            <RequireLogin user={user} authChecked={authChecked}>
+              <Profile user={user} onUserLoaded={setUser} onLogout={() => setUser(null)} />
+            </RequireLogin>
+          }
         />
       </Routes>
     </Layout>

@@ -17,10 +17,9 @@ client/
     components/
       Layout.jsx
       PhoneCard.jsx
-    data/
-      phones.js
+    api.js
 ```
-The frontend currently uses sample phone data while the backend API and database are being developed. The sample phones are defined in `clients/src/data/phones.js`.
+The frontend loads all of its data from the Express API (see `client/src/api.js`). Search filters are kept in the address bar, e.g. `/?q=pixel&sort=price_asc`.
 
 ## Current backend 
 The project uses Node.js with Express for the backend of the website, and a PostgreSQL database.
@@ -34,26 +33,50 @@ db/
   pool.js
   schema.sql
   seed.sql
+  phoneQueries.js
+middleware/
+  requireLogin.js
 routes/
-  users.js
   auth.js
+  favourites.js
+  phones.js
+  users.js
+utils/
+  startSession.js
 ```
 The Express server in `server.js` serves the React production build and provides the API. The database connection is set up in `db/pool.js` using `pg`, and the tables and sample data are created by `db/schema.sql` and `db/seed.sql`.
 
-API routes:
-- `GET /api/phones`: returns the phones from the database
-- `POST /api/users`: creates a new user account
-- `GET /api/users/:id`: returns a user's details
-- `PUT /api/users/:id`: updates a user's display name
-- `DELETE /api/users/:id`: deletes a user account
-- `POST /api/auth/login`: logs a user in
+## Public vs private areas
+Logging in starts a server-side session (`express-session`). The browser only gets a signed, HttpOnly `connect.sid` cookie; the user's id is kept on the server in `req.session.userId`.
+
+Private routes are protected on the **server** by `middleware/requireLogin.js`. Without a session they return `401 Unauthorized`, so they can't be reached by typing the address into the browser (hiding buttons is not relied on). Private routes always use the id from the session, never an id from the URL, so users can only see and change their own data.
+
+**Public API routes** (no login needed):
+- `GET /api/phones`: search and filter phones. Optional query parameters: `q` (brand/model text), `brand`, `os`, `maxPrice`, `minRam`, `minStorage`, `sort` (`score`, `price_asc`, `price_desc`, `newest`, `name`)
+- `GET /api/phones/brands`: list of brands for the filter
+- `GET /api/phones/:id`: one phone with its retailer offers and reviews
+- `POST /api/users`: register a new account (also logs in)
+- `POST /api/auth/login`: log in (starts the session)
+- `POST /api/auth/logout`: log out (destroys the session)
+
+**Private API routes** (logged in only, otherwise `401`):
+- `GET /api/favourites`: my favourite phones
+- `POST /api/favourites`: add a favourite, body `{ "phoneId": 5 }`
+- `DELETE /api/favourites/:phoneId`: remove a favourite
+- `GET /api/users/me`: my account details
+- `PUT /api/users/me`: change my display name
+- `DELETE /api/users/me`: delete my account (and log out)
+
+On the website, Home, Compare and phone details are public. Favourites and Profile are private: logged-out visitors are sent to Log in, then brought back afterwards.
+
+Test accounts from `seed.sql` (password `Password123!`): `alice@example.com`, `bob@example.com`, `ciara@example.com`.
 
 
 ## Database setup (PostgreSQL)
 1. In pgadmin create a database called "phone_sniffer"
 2. Run both db/schema.sql and db/seed.sql in the query tool of the database
 3. Check if the tables where created
-4. Copy the ".env" file from .env.example and replace "YOUR_PASSWORD" with your database password
+4. Copy the ".env" file from .env.example, replace "YOUR_PASSWORD" with your database password and set `SESSION_SECRET` to a long random string
 
 
 ## Running the Project
@@ -120,10 +143,18 @@ This can be found noramlly at:
 - Added success and error messages to the Register, Log in and Profile pages
 
 
+30/11/2026
+- Added server-side sessions with `express-session` (log in, log out, register logs you in)
+- Added `requireLogin` middleware: private API routes return 401 when not logged in
+- Account routes changed from `/api/users/:id` to `/api/users/me`, so users can only read, edit or delete their own account
+- Favourites are saved in the database (`GET`/`POST`/`DELETE /api/favourites`)
+- Public phone search with filters and sorting (`GET /api/phones`), phone details with retailer offers and reviews (`GET /api/phones/:id`)
+- Frontend now uses the database through the API instead of sample data; Favourites and Profile pages are private
+- Compare page lets you pick any two phones
+
 ### In Progress
-- Server-side sessions (protecting the API routes so only the logged-in user can change their own account)
-- Persistent favourites
+- Writing reviews (the `reviews` table is already used to show ratings)
 - External REST API integration
-- Search filters, sorting, and pagination
-- Production sercurity and deployment configuration
+- Pagination
+- Production security and deployment configuration
 

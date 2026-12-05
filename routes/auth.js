@@ -1,16 +1,17 @@
-// Handles logging in (connected in server.js at /api/auth).
+// Handles logging in and out (connected in server.js at /api/auth).
 const express = require("express");
 const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
+const startSession = require("../utils/startSession");
 
 const router = express.Router();
 
 // ---------- LOG IN: POST /api/auth/login ----------
 // Called by the Log in form. Checks the email and password and, if they match,
-// sends back the user's details (never the password hash).
+// starts a session and sends back the user's details (never the password hash).
 router.post("/login", async (req, res) => {
-  const email = req.body.email?.trim().toLowerCase();
-  const password = req.body.password;
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!email || !password) {
     return res.status(400).json({ error: "Email and password are required." });
@@ -33,6 +34,10 @@ router.post("/login", async (req, res) => {
       return res.status(401).json({ error: "Incorrect email or password." });
     }
 
+    // Remember who is logged in. The browser only gets a signed session id cookie;
+    // the user id itself stays on the server.
+    await startSession(req, user.id);
+
     // Remove the hash before sending the user back to the website.
     const { password_hash, ...publicUser } = user;
     res.json(publicUser);
@@ -40,6 +45,19 @@ router.post("/login", async (req, res) => {
     console.error(err);
     res.status(500).json({ error: "Database error." });
   }
+});
+
+// ---------- LOG OUT: POST /api/auth/logout ----------
+// Destroys the session on the server and clears the cookie in the browser.
+router.post("/logout", (req, res) => {
+  req.session.destroy((err) => {
+    if (err) {
+      console.error(err);
+      return res.status(500).json({ error: "Could not log out." });
+    }
+    res.clearCookie("connect.sid");
+    res.json({ message: "You have been logged out." });
+  });
 });
 
 module.exports = router;

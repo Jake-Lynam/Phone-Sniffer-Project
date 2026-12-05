@@ -154,6 +154,24 @@ nav a:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
 .profile-edit { display: grid; gap: .5rem; max-width: 440px; margin-top: 1rem; }
 .profile-edit label { display: grid; gap: .35rem; font-weight: bold; }
 .button-danger { background: #b3261e; border-color: #b3261e; color: #fff; }
+
+/* Search filters: stacked on mobile, side by side on wider screens. */
+select { background: var(--surface); border: 1px solid var(--blue); border-radius: 4px; color: var(--black); display: block; font: inherit; margin-top: .5rem; padding: .7rem; width: 100%; }
+.filters { align-items: end; display: grid; gap: 1rem; grid-template-columns: 1fr; margin-bottom: 2rem; }
+.filters label, .compare-pickers label { font-weight: bold; }
+.filters input { max-width: none; }
+.compare-pickers { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 1.5rem; }
+.compare-pickers + .comparison-table { margin-top: 1.5rem; }
+
+/* Where to buy + reviews on the phone details page. */
+.offer-list, .review-list { display: grid; gap: .75rem; list-style: none; margin: 1rem 0 2rem; padding: 0; }
+.offer-list li, .review-list li { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; padding: .75rem 1rem; }
+.offer-list li { align-items: center; display: grid; gap: .5rem 1rem; grid-template-columns: 1fr auto; }
+.offer-list a { grid-column: 1 / -1; }
+.review-list p { margin: .5rem 0 0; }
+article > h2 { margin-top: 2.5rem; }
+body.dark-mode select { background: var(--surface-muted); color: var(--black); }
+body.dark-mode a { color: var(--purple); }
 body.dark-mode a { color: var(--blue); }
 body.dark-mode .phone-card__body > p:not(.eyebrow),
 body.dark-mode .phone-card h3,
@@ -184,8 +202,12 @@ body.dark-mode .button-link {
   .hero { margin-bottom: 3rem; padding: 3rem; }
   .phone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .comparison-row { gap: 1rem; padding: 1rem; }
+  .filters, .compare-pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .offer-list li { grid-template-columns: 1fr auto auto; }
+  .offer-list a { grid-column: auto; }
 }
 
 @media (min-width: 900px) {
   .phone-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .filters { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
 }

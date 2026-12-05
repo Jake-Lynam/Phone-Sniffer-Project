@@ -1,4 +1,5 @@
 import { useNavigate } from "react-router-dom";
+import { formatPrice } from "../api";
 
 export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
   const navigate = useNavigate();
@@ -25,11 +26,14 @@ export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
       <div className="phone-card__body">
         <p className="eyebrow">{phone.brand}</p>
         <h3>{phone.model}</h3>
-        <p>{phone.description}</p>
-        <p className="phone-card__details">
-          {phone.storage} · {phone.system} · {phone.rating}/5
+        <p>
+          {phone.chipset} · {phone.screen_in}" screen · {phone.camera_mp} MP camera
         </p>
-        <strong>€{phone.price}</strong>
+        <p className="phone-card__details">
+          {phone.storage_gb} GB · {phone.ram_gb} GB RAM · {phone.os} · Score {phone.quality_score}/100
+          {phone.avg_rating != null && ` · ${phone.avg_rating}/5 (${phone.review_count})`}
+        </p>
+        <strong>From {formatPrice(phone.lowest_price)}</strong>
         <div className="phone-card__actions">
           <button
             type="button"

@@ -1,8 +1,14 @@
 // Handles every request that starts with /api/users (connected in server.js).
 // This is the only file that runs SQL on the users table.
+//
+// Registering is public. Everything else is PRIVATE: it uses /me and the id saved
+// in the session, never an id typed in the URL, so a user can only read, change
+// or delete their own account.
 const express = require("express");
 const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
+const requireLogin = require("../middleware/requireLogin");
+const startSession = require("../utils/startSession");
 
 const router = express.Router();
 
@@ -15,21 +21,29 @@ const PUBLIC_COLUMNS = "id, email, display_name, created_at";
 // PostgreSQL's error code for breaking a UNIQUE rule (e.g. an email already used).
 const UNIQUE_VIOLATION = "23505";
 
-// Turns the :id in the URL into a whole number, or null if it isn't one.
-function parseId(value) {
-  const id = Number(value);
-  return Number.isInteger(id) && id > 0 ? id : null;
+// A simple email format check (the server must validate, not just the browser).
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+// Reads a text field from the request body, or "" if it is missing or not text.
+function readText(body, field) {
+  return typeof body?.[field] === "string" ? body[field].trim() : "";
 }
 
-// ---------- CREATE: POST /api/users ----------
-// Called by the Register form. Saves a new user and sends them back.
+// ---------- CREATE: POST /api/users (public) ----------
+// Called by the Register form. Saves a new user, logs them in and sends them back.
 router.post("/", async (req, res) => {
-  const name = req.body.name?.trim();
-  const email = req.body.email?.trim().toLowerCase();
-  const password = req.body.password;
+  const name = readText(req.body, "name");
+  const email = readText(req.body, "email").toLowerCase();
+  const password = typeof req.body?.password === "string" ? req.body.password : "";
 
   if (!name || !email || !password) {
     return res.status(400).json({ error: "Name, email and password are required." });
+  }
+  if (name.length > 100) {
+    return res.status(400).json({ error: "Name must be 100 characters or fewer." });
+  }
+  if (!EMAIL_PATTERN.test(email) || email.length > 255) {
+    return res.status(400).json({ error: "Please enter a valid email address." });
   }
   if (password.length < 8) {
     return res.status(400).json({ error: "Password must be at least 8 characters." });
@@ -47,9 +61,13 @@ router.post("/", async (req, res) => {
        RETURNING ${PUBLIC_COLUMNS}`,
       [email, passwordHash, name],
     );
+    const user = result.rows[0];
+
+    // New accounts are logged in straight away.
+    await startSession(req, user.id);
 
     // 201 = "Created".
-    res.status(201).json(result.rows[0]);
+    res.status(201).json(user);
   } catch (err) {
     if (err.code === UNIQUE_VIOLATION) {
       // 409 = "Conflict": someone already registered with this email.
@@ -60,22 +78,21 @@ router.post("/", async (req, res) => {
   }
 });
 
-// ---------- READ: GET /api/users/:id ----------
-// Called by the Profile page. Sends back one user's details.
-router.get("/:id", async (req, res) => {
-  const id = parseId(req.params.id);
-  if (!id) {
-    return res.status(400).json({ error: "Invalid user id." });
-  }
+// Every route below this line needs a logged-in user.
+router.use("/me", requireLogin);
 
+// ---------- READ: GET /api/users/me (private) ----------
+// Called by the Profile page, and when the website loads to check who is logged in.
+router.get("/me", async (req, res) => {
   try {
     const result = await pool.query(
       `SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = $1`,
-      [id],
+      [req.session.userId],
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: "User not found." });
+      // The account was deleted, so end this session too.
+      return req.session.destroy(() => res.status(401).json({ error: "You must be logged in to do that." }));
     }
     res.json(result.rows[0]);
   } catch (err) {
@@ -84,17 +101,16 @@ router.get("/:id", async (req, res) => {
   }
 });
 
-// ---------- UPDATE: PUT /api/users/:id ----------
-// Called by the "Save new name" button on the Profile page.
-router.put("/:id", async (req, res) => {
-  const id = parseId(req.params.id);
-  const name = req.body.name?.trim();
+// ---------- UPDATE: PUT /api/users/me (private) ----------
+// Called by the "Save name" button on the Profile page.
+router.put("/me", async (req, res) => {
+  const name = readText(req.body, "name");
 
-  if (!id) {
-    return res.status(400).json({ error: "Invalid user id." });
-  }
   if (!name) {
     return res.status(400).json({ error: "Name is required." });
+  }
+  if (name.length > 100) {
+    return res.status(400).json({ error: "Name must be 100 characters or fewer." });
   }
 
   try {
@@ -102,7 +118,7 @@ router.put("/:id", async (req, res) => {
       `UPDATE users SET display_name = $1
        WHERE id = $2
        RETURNING ${PUBLIC_COLUMNS}`,
-      [name, id],
+      [name, req.session.userId],
     );
 
     if (result.rows.length === 0) {
@@ -115,25 +131,19 @@ router.put("/:id", async (req, res) => {
   }
 });
 
-// ---------- DELETE: DELETE /api/users/:id ----------
-// Called by the "Delete account" button on the Profile page.
-// The user's reviews and favourites are removed too (ON DELETE CASCADE in schema.sql).
-router.delete("/:id", async (req, res) => {
-  const id = parseId(req.params.id);
-  if (!id) {
-    return res.status(400).json({ error: "Invalid user id." });
-  }
-
+// ---------- DELETE: DELETE /api/users/me (private) ----------
+// Called by the "Delete account" button on the Profile page. Deletes the account,
+// then ends the session. The user's reviews and favourites are removed too
+// (ON DELETE CASCADE in schema.sql).
+router.delete("/me", async (req, res) => {
   try {
-    const result = await pool.query(
-      "DELETE FROM users WHERE id = $1 RETURNING id",
-      [id],
-    );
+    await pool.query("DELETE FROM users WHERE id = $1", [req.session.userId]);
 
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: "User not found." });
-    }
-    res.json({ message: "Account deleted.", id: result.rows[0].id });
+    req.session.destroy((err) => {
+      if (err) console.error(err);
+      res.clearCookie("connect.sid");
+      res.json({ message: "Account deleted." });
+    });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Database error." });
