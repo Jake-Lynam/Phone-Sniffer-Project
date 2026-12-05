@@ -5,7 +5,7 @@ This is a group assignment/project, developed by Jake Lynam and Jack Dalton of T
 ## Current frontend
 The project now uses React with Vite for the frontend of the website.
 
-The React application is lcoated in the `client/` directory:
+The React application is located in the `client/` directory:
 
 ```text
 client/
@@ -36,6 +36,7 @@ db/
   phoneQueries.js
 middleware/
   requireLogin.js
+  rateLimits.js
 routes/
   auth.js
   favourites.js
@@ -71,12 +72,22 @@ On the website, Home, Compare and phone details are public. Favourites and Profi
 
 Test accounts from `seed.sql` (password `Password123!`): `alice@example.com`, `bob@example.com`, `ciara@example.com`.
 
+## Security
+- **Passwords** are hashed with bcrypt (10 salt rounds); the hash is never sent to the browser.
+- **SQL injection**: every query uses `$1, $2` placeholders, and the search `sort` option is picked from a fixed list, never raw SQL.
+- **Sessions**: the cookie is signed, `HttpOnly` (JavaScript can't read it), `SameSite=lax` (helps against CSRF) and `Secure` in production. The session id is regenerated on login to prevent session fixation.
+- **Server-side validation** of every form field (email format, password length, name length, ids), not just in the browser.
+- **Rate limiting** (`middleware/rateLimits.js`, `express-rate-limit`): 10 wrong passwords per 15 minutes and 5 new accounts per hour per IP address, otherwise `429 Too Many Requests`.
+- **Security headers** (`helmet`): a Content Security Policy (only the site's own scripts can run, limiting XSS), no framing by other sites (clickjacking), `nosniff`, and the `X-Powered-By` header is removed.
+- **Request size limit**: JSON bodies over 10kb are rejected (`413`), and errors are sent back as JSON without stack traces.
+- **Secrets** (`DATABASE_URL`, `SESSION_SECRET`) live in `.env`, which is git-ignored.
+
 
 ## Database setup (PostgreSQL)
 1. In pgadmin create a database called "phone_sniffer"
 2. Run both db/schema.sql and db/seed.sql in the query tool of the database
-3. Check if the tables where created
-4. Copy the ".env" file from .env.example, replace "YOUR_PASSWORD" with your database password and set `SESSION_SECRET` to a long random string
+3. Check that the tables were created
+4. Create a ".env" file by copying .env.example, replace "YOUR_PASSWORD" with your database password and set `SESSION_SECRET` to a long random string
 
 
 ## Running the Project
@@ -99,13 +110,13 @@ To run the Express API alongside it (in a second terminal):
 Test the database connection at:
 ```http://localhost:3000/api/phones```
 
-This startes the Vite development sever, normally at:
+This starts the Vite development server, normally at:
 ```http://localhost:5173```
 
 To build and run the integrated website through Express:
 ```npm start```
 
-This can be found noramlly at:
+This can be found normally at:
 ```http://localhost:3000```
 
 ## Current development status
@@ -119,7 +130,7 @@ This can be found noramlly at:
     - sign up
     - profile
 - Added reusable phone card components
-- Connected Express to sevre the React production build
+- Connected Express to serve the React production build
 - Added client-side routing for the main pages
 
 12/11/2026
@@ -152,9 +163,12 @@ This can be found noramlly at:
 - Frontend now uses the database through the API instead of sample data; Favourites and Profile pages are private
 - Compare page lets you pick any two phones
 
-### In Progress
-- Writing reviews (the `reviews` table is already used to show ratings)
-- External REST API integration
-- Pagination
-- Production security and deployment configuration
+05/12/2026
+- Added security headers with `helmet` and a request size limit
+- Added rate limiting on log in and register (`middleware/rateLimits.js`)
+- API errors (bad JSON, request too large) are returned as JSON
+
+### Notes
+- Reviews are seed data: they are shown on the phone details page and used for the average rating, but writing reviews is not part of this version
+
 

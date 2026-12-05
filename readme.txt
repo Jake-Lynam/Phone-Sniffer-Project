@@ -3,7 +3,7 @@ Jake Lynam and Jack Dalton
 GitHub repository: LynamJake/Phone_Sniffer_Project_WebDev
 
 Requirements
-- Node.js 20 or newer
+- Node.js 20 or newer (npm included)
 - PostgreSQL
 
 1. Database
@@ -40,3 +40,16 @@ Public vs private
 - Private (login required, server returns 401 otherwise):
   GET/POST /api/favourites, DELETE /api/favourites/:phoneId,
   GET/PUT/DELETE /api/users/me
+
+Security
+- Passwords hashed with bcrypt; parameterised SQL queries; server-side validation.
+- Signed HttpOnly SameSite session cookie, regenerated on login.
+- helmet security headers (Content Security Policy, no framing, nosniff).
+- Rate limiting: 10 wrong passwords per 15 minutes and 5 new accounts per hour
+  per IP address (429 Too Many Requests). The limits are kept in memory, so
+  restarting the server resets them if you get locked out while testing.
+- JSON request bodies are limited to 10kb.
+
+Notes
+- Reviews are seed data shown on the phone details page and used for ratings.
+- If npm warns about bcrypt install scripts, run: npm rebuild bcrypt
