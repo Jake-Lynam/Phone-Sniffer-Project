@@ -9,6 +9,7 @@ const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
 const requireLogin = require("../middleware/requireLogin");
 const startSession = require("../utils/startSession");
+const { registerLimiter } = require("../middleware/rateLimits");
 
 const router = express.Router();
 
@@ -31,7 +32,8 @@ function readText(body, field) {
 
 // ---------- CREATE: POST /api/users (public) ----------
 // Called by the Register form. Saves a new user, logs them in and sends them back.
-router.post("/", async (req, res) => {
+// registerLimiter allows 5 new accounts per hour from one address (429 after that).
+router.post("/", registerLimiter, async (req, res) => {
   const name = readText(req.body, "name");
   const email = readText(req.body, "email").toLowerCase();
   const password = typeof req.body?.password === "string" ? req.body.password : "";

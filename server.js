@@ -2,6 +2,7 @@ require("dotenv").config();
 const crypto = require("crypto");
 const express = require("express");
 const session = require("express-session");
+const helmet = require("helmet");
 const path = require("path");
 
 const app = express();
@@ -17,7 +18,26 @@ if (!sessionSecret) {
   sessionSecret = crypto.randomBytes(32).toString("hex");
 }
 
-app.use(express.json());
+// ---------- Security headers (helmet) ----------
+// Adds HTTP headers that protect against common attacks, e.g. a Content Security
+// Policy (only our own scripts can run, which limits XSS), no clickjacking in
+// iframes, no MIME sniffing, and it hides the "X-Powered-By: Express" header.
+// https://www.npmjs.com/package/helmet
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        // Phone images may come from other websites, so allow any https image.
+        "img-src": ["'self'", "data:", "https:"],
+        // Forcing https only makes sense once deployed; on localhost it would break loading.
+        "upgrade-insecure-requests": isProduction ? [] : null,
+      },
+    },
+  }),
+);
+
+// Reject very large request bodies (nothing in this app sends more than a few fields).
+app.use(express.json({ limit: "10kb" }));
 
 // ---------- Sessions ----------
 // After logging in, req.session.userId holds the logged-in user's id.
@@ -59,6 +79,15 @@ app.use("/api", (req, res) => {
 // ---------- Catch-all: send the front end for anything else ----------
 app.get("/{*splat}", (req, res) => {
   res.sendFile(path.join(clientDistPath, "index.html"));
+});
+
+// ---------- Error handler (must be LAST) ----------
+// Catches errors such as broken JSON or a body over 10kb and replies with JSON,
+// instead of Express's default HTML page with a stack trace.
+app.use((err, req, res, next) => {
+  const status = err.status || 500;
+  if (status >= 500) console.error(err);
+  res.status(status).json({ error: status === 413 ? "Request is too large." : status < 500 ? "Bad request." : "Server error." });
 });
 
 app.listen(port, () => {

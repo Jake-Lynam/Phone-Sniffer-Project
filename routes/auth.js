@@ -3,13 +3,15 @@ const express = require("express");
 const bcrypt = require("bcrypt");
 const pool = require("../db/pool");
 const startSession = require("../utils/startSession");
+const { loginLimiter } = require("../middleware/rateLimits");
 
 const router = express.Router();
 
 // ---------- LOG IN: POST /api/auth/login ----------
 // Called by the Log in form. Checks the email and password and, if they match,
 // starts a session and sends back the user's details (never the password hash).
-router.post("/login", async (req, res) => {
+// loginLimiter blocks an address after 10 wrong passwords in 15 minutes (429).
+router.post("/login", loginLimiter, async (req, res) => {
   const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
 
