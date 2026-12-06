@@ -71,6 +71,9 @@ app.use("/api/auth", require("./routes/auth"));
 // PRIVATE: the logged-in user's favourite phones (see routes/favourites.js).
 app.use("/api/favourites", require("./routes/favourites"));
 
+// PUBLIC: live exchange rates from an external REST API (see routes/rates.js).
+app.use("/api/rates", require("./routes/rates"));
+
 // Any other /api address doesn't exist: reply with JSON, not the website.
 app.use("/api", (req, res) => {
   res.status(404).json({ error: "API route not found." });
