@@ -2,9 +2,19 @@ Phone Sniffer - Web Development and Deployment pair project (TU857)
 Jake Lynam and Jack Dalton
 GitHub repository: LynamJake/Phone_Sniffer_Project_WebDev
 
+Submission contents
+- Code: server.js, routes/, middleware/, services/, utils/, db/ (Express API)
+  and client/src/ (React frontend). node_modules is not included.
+- Deployment folder: this whole app folder. client/dist/ is the production
+  build of the React site that Express serves (npm start rebuilds it).
+- Database dump: db/schema.sql (creates the tables) and db/seed.sql
+  (populates them with sample data).
+
 Requirements
 - Node.js 20 or newer (npm included)
 - PostgreSQL
+- Internet access for the live exchange rates (GET /api/rates uses the
+  free Frankfurter API, no key needed). The rest of the site works without it.
 
 1. Database
    - Create a database called phone_sniffer (e.g. in pgAdmin).
@@ -36,7 +46,9 @@ Requirements
 
 Public vs private
 - Public (no login): phone search and filters, phone details, compare,
-  GET /api/phones, GET /api/phones/:id
+  GET /api/phones, GET /api/phones/brands, GET /api/phones/:id,
+  GET /api/rates (EUR to GBP/USD exchange rates),
+  POST /api/users (register), POST /api/auth/login, POST /api/auth/logout
 - Private (login required, server returns 401 otherwise):
   GET/POST /api/favourites, DELETE /api/favourites/:phoneId,
   GET/PUT/DELETE /api/users/me
