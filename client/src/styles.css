@@ -7,6 +7,7 @@
   --surface: #fafafa;
   --surface-muted: #686963;
   --border: #b497d6;
+  --image-bg: #ffffff; /* panel behind phone photos */
   font-family: Arial, sans-serif;
   color: var(--black);
   background: var(--lavender);
@@ -23,6 +24,7 @@ body.dark-mode {
   --surface: #171b22;
   --surface-muted: #252a31;
   --border: #b497d6;
+  --image-bg: #ece6f3; /* soft light panel so product photos still look right */
   color: #fafafa;
 }
 a { color: var(--blue); }
@@ -107,6 +109,8 @@ body.dark-mode .theme-toggle__thumb {
 .page-content { min-height: calc(100vh - 130px); padding-top: 2rem; }
 .site-footer { border-top: 1px solid var(--border); color: var(--black); }
 .hero { background: var(--purple); margin-bottom: 2rem; padding: 2rem 1rem; }
+/* Headings scale with the screen: smaller on phones, larger on desktop. */
+h1 { font-size: clamp(1.75rem, 1.2rem + 2.5vw, 2.5rem); line-height: 1.15; }
 .hero h1, h1 { margin-top: 0; }
 .hero p { max-width: 620px; }
 .hero label { display: block; font-weight: bold; margin-top: 1.5rem; }
@@ -116,16 +120,26 @@ input { border: 1px solid var(--blue); border-radius: 4px; display: block; margi
 .section-heading h2 { color: var(--black); }
 .section-heading span { color: var(--rose); font-weight: bold; }
 .phone-grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
-.phone-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 20px rgba(4, 8, 15, .12); color: var(--black); overflow: hidden; }
+/* ---------- Phone photos (cards, details page, compare) ---------- */
+/* The photo is scaled to fit inside its box without being cropped or stretched. */
+.phone-image { align-items: center; background: var(--image-bg); display: flex; justify-content: center; overflow: hidden; }
+.phone-image img { display: block; height: 100%; object-fit: contain; padding: .75rem; width: 100%; }
+/* Shown when a phone has no photo, or the file is missing. */
+.phone-image--placeholder { background: #42213d; color: #fafafa; font-weight: bold; padding: .5rem; text-align: center; }
+
+/* Mobile: photo on the left, details on the right, so more phones fit on screen. */
+.phone-card { background: var(--surface); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 20px rgba(4, 8, 15, .12); color: var(--black); display: grid; grid-template-columns: 112px minmax(0, 1fr); overflow: hidden; }
 .phone-card { cursor: pointer; }
 .phone-card:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
-.phone-card__image { align-items: center; background: #42213d; color: #fafafa; display: flex; font-weight: bold; height: 130px; justify-content: center; }
-.phone-card__body { padding: 1rem; }
-.phone-card h3 { color: var(--black); margin: .25rem 0; }
-.phone-card__body > p:not(.eyebrow) { color: var(--black); line-height: 1.5; }
-.phone-card__details { color: var(--rose); font-size: .9rem; font-weight: bold; }
-.phone-card__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
-.phone-card__actions button { font-weight: bold; }
+.phone-card__image { height: 100%; min-height: 150px; }
+.phone-card__image img { padding: .5rem; }
+.phone-card__body { padding: .85rem; }
+.phone-card__body .eyebrow { margin: 0; }
+.phone-card h3 { color: var(--black); font-size: 1.05rem; margin: .25rem 0; }
+.phone-card__body > p:not(.eyebrow) { color: var(--black); font-size: .9rem; line-height: 1.5; margin: .4rem 0; }
+.phone-card__details { color: var(--rose); font-size: .85rem; font-weight: bold; }
+.phone-card__actions { display: flex; flex-wrap: wrap; gap: .75rem; margin-top: .75rem; }
+.phone-card__actions button { font-weight: bold; width: 100%; }
 button { background: var(--blue); border: 0; border-radius: 4px; color: #fff; padding: .7rem 1rem; }
 .button-link {
   background: var(--blue);
@@ -138,11 +152,26 @@ button { background: var(--blue); border: 0; border-radius: 4px; color: #fff; pa
 .button-link:focus-visible,
 nav a:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
 .comparison-table { background: var(--surface); border: 1px solid var(--border); margin-top: 2rem; }
-.comparison-row { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: .5rem; padding: .75rem; }
+.comparison-row { display: grid; font-size: .9rem; grid-template-columns: 1.2fr 1fr 1fr; gap: .5rem; overflow-wrap: anywhere; padding: .75rem; }
 .comparison-row + .comparison-row { border-top: 1px solid var(--border); }
 .comparison-row--heading { background: var(--lavender); }
 .details-list { display: grid; gap: .75rem 1rem; grid-template-columns: max-content 1fr; margin: 2rem 0; }
 .details-list dt { font-weight: bold; }
+.details-list dd { margin: 0; } /* browsers indent <dd> by 40px by default, which wastes space on phones */
+
+/* ---------- Phone details page ---------- */
+.phone-details__top { display: grid; gap: 1.5rem; margin-top: 1.5rem; }
+.phone-details__image { aspect-ratio: 1 / 1; border: 1px solid var(--border); border-radius: 8px; max-height: 320px; width: 100%; }
+.phone-details__price { font-size: 1.35rem; font-weight: bold; margin: .25rem 0 1rem; }
+.phone-details .details-list { margin-bottom: 0; }
+/* The price in £ and $, from the external exchange rates API. */
+.phone-details__converted { color: var(--rose); margin: -.5rem 0 1rem; }
+.phone-details__converted span { display: block; font-size: .8rem; margin-top: .25rem; }
+body.dark-mode .phone-details__converted { color: #d9c6ed; }
+
+/* ---------- Compare page ---------- */
+.comparison-phone { display: grid; gap: .5rem; }
+.comparison-phone__image { border-radius: 6px; height: 96px; }
 .empty-state { background: var(--surface); border: 1px solid var(--border); padding: 2rem; }
 .form-page { max-width: 440px; }
 .form-page form { display: grid; gap: 1rem; margin: 2rem 0; }
@@ -150,14 +179,21 @@ nav a:focus-visible { outline: 3px solid var(--purple); outline-offset: 3px; }
 .form-message { border-radius: 6px; margin: 0; padding: .75rem 1rem; }
 .form-message--success { background: #e6f4ea; color: #1e5631; }
 .form-message--error { background: #fdecea; color: #8a1c1c; }
-.profile-actions { display: flex; flex-wrap: wrap; gap: .75rem; margin: 1rem 0; }
+/* Mobile: one full-width button per row, easy to tap. Side by side from 600px. */
+.profile-actions { display: grid; gap: .75rem; margin: 1rem 0; }
+.profile-actions > * { text-align: center; }
 .profile-edit { display: grid; gap: .5rem; max-width: 440px; margin-top: 1rem; }
 .profile-edit label { display: grid; gap: .35rem; font-weight: bold; }
 .button-danger { background: #b3261e; border-color: #b3261e; color: #fff; }
 
 /* Search filters: stacked on mobile, side by side on wider screens. */
 select { background: var(--surface); border: 1px solid var(--blue); border-radius: 4px; color: var(--black); display: block; font: inherit; margin-top: .5rem; padding: .7rem; width: 100%; }
-.filters { align-items: end; display: grid; gap: 1rem; grid-template-columns: 1fr; margin-bottom: 2rem; }
+/* Mobile: the filters are hidden behind the "Filter and sort" button and open
+   as two columns. From 600px they are always shown and the button is hidden. */
+.filters-toggle { font-weight: bold; margin-bottom: 1rem; width: 100%; }
+.filters { align-items: end; display: none; gap: 1rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 2rem; }
+.filters--open { display: grid; }
+.filters__clear { grid-column: 1 / -1; }
 .filters label, .compare-pickers label { font-weight: bold; }
 .filters input { max-width: none; }
 .compare-pickers { display: grid; gap: 1rem; grid-template-columns: 1fr; margin-top: 1.5rem; }
@@ -170,9 +206,28 @@ select { background: var(--surface); border: 1px solid var(--blue); border-radiu
 .offer-list a { grid-column: 1 / -1; }
 .review-list p { margin: .5rem 0 0; }
 article > h2 { margin-top: 2.5rem; }
+/* ---------- Small touches for every page ---------- */
+input:focus-visible, select:focus-visible { outline: 3px solid var(--purple); outline-offset: 2px; }
+button:disabled { cursor: not-allowed; opacity: .6; }
+/* Hover effects only on devices with a mouse (on touch screens they "stick" after a tap). */
+@media (hover: hover) {
+  button:not(.theme-toggle):not(.menu-button):hover,
+  .button-link:hover { filter: brightness(1.25); }
+  .phone-card { transition: box-shadow .15s ease, transform .15s ease; }
+  .phone-card:hover { box-shadow: 0 12px 28px rgba(4, 8, 15, .2); transform: translateY(-2px); }
+}
+/* Respect the "reduce motion" accessibility setting. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
 body.dark-mode select { background: var(--surface-muted); color: var(--black); }
+/* --blue is the same dark purple as the dark background, so in dark mode links,
+   the small brand labels, the site title and the menu need lighter colours. */
 body.dark-mode a { color: var(--purple); }
-body.dark-mode a { color: var(--blue); }
+body.dark-mode .eyebrow { color: var(--purple); }
+body.dark-mode .site-title,
+body.dark-mode nav a { color: #fff; }
 body.dark-mode .phone-card__body > p:not(.eyebrow),
 body.dark-mode .phone-card h3,
 body.dark-mode .phone-card__details,
@@ -201,13 +256,31 @@ body.dark-mode .button-link {
   .page-content { padding-top: 3rem; }
   .hero { margin-bottom: 3rem; padding: 3rem; }
   .phone-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .comparison-row { gap: 1rem; padding: 1rem; }
+  /* Cards switch to photo on top, with the buttons lined up along the bottom. */
+  .phone-card { display: flex; flex-direction: column; }
+  .phone-card__image { height: 200px; min-height: 0; }
+  .phone-card__image img { padding: .75rem; }
+  .phone-card__body { display: flex; flex: 1; flex-direction: column; padding: 1rem; }
+  .phone-card__actions { margin-top: auto; padding-top: 1rem; }
+  .phone-card__actions button { width: auto; }
+  .comparison-row { font-size: 1rem; gap: 1rem; padding: 1rem; }
+  .comparison-phone__image { height: 140px; }
+  .filters-toggle { display: none; }
+  .filters { display: grid; }
   .filters, .compare-pickers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .profile-actions { display: flex; flex-wrap: wrap; }
   .offer-list li { grid-template-columns: 1fr auto auto; }
   .offer-list a { grid-column: auto; }
+}
+
+/* Details page: photo on the left, name, price and specs on the right. */
+@media (min-width: 750px) {
+  .phone-details__top { align-items: start; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 2.5rem; }
+  .phone-details__image { max-height: none; }
 }
 
 @media (min-width: 900px) {
   .phone-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .filters { grid-template-columns: repeat(5, minmax(0, 1fr)) auto; }
+  .filters__clear { grid-column: auto; }
 }

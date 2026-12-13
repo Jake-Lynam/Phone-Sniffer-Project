@@ -168,6 +168,17 @@ This can be found normally at:
 - Added rate limiting on log in and register (`middleware/rateLimits.js`)
 - API errors (bad JSON, request too large) are returned as JSON
 
+06/12/2026
+added rest API FrankFurter, https://frankfurter.dev/
+It is a live euro exchange rate converter from the
+european central bank. Shows the phone rpices in pound and
+dollar.
+
+Uploaded proper images for each phone on the site
+
+Fixed the issue with the dark mode converter, ensuring the 
+website looks good when the user switches
+
 ### Notes
 - Reviews are seed data: they are shown on the phone details page and used for the average rating, but writing reviews is not part of this version
 

@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { formatPrice } from "../api";
+import PhoneImage from "./PhoneImage";
 
 export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
   const navigate = useNavigate();
@@ -20,9 +21,7 @@ export default function PhoneCard({ phone, isFavourite, onToggleFavourite }) {
       role="link"
       tabIndex="0"
     >
-      <div className="phone-card__image" aria-hidden="true">
-        {phone.brand}
-      </div>
+      <PhoneImage phone={phone} className="phone-card__image" />
       <div className="phone-card__body">
         <p className="eyebrow">{phone.brand}</p>
         <h3>{phone.model}</h3>

@@ -11,6 +11,7 @@ import {
 } from "react-router-dom";
 import Layout from "./components/Layout";
 import PhoneCard from "./components/PhoneCard";
+import PhoneImage from "./components/PhoneImage";
 import { api, formatPrice } from "./api";
 
 function PhoneGrid({ phones, favouriteIds, onToggleFavourite }) {
@@ -38,6 +39,11 @@ const SORT_LABELS = {
   newest: "Newest",
   name: "Name (A-Z)",
 };
+
+// Formats an amount in a currency, e.g. formatCurrency(749, "GBP") -> "£749".
+function formatCurrency(amount, currency) {
+  return new Intl.NumberFormat("en-IE", { style: "currency", currency, maximumFractionDigits: 0 }).format(amount);
+}
 
 function Home({ favouriteIds, onToggleFavourite }) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -95,6 +101,11 @@ function Home({ favouriteIds, onToggleFavourite }) {
 
   const hasFilters = queryString !== "";
 
+  // On phones the filters are folded away behind a button, so the results aren't
+  // pushed far down the screen. Wider screens always show them (see styles.css).
+  const [showFilters, setShowFilters] = useState(false);
+  const activeFilterCount = ["brand", "os", "maxPrice", "minStorage"].filter((name) => filters[name]).length;
+
   return (
     <>
       <section className="hero">
@@ -111,7 +122,21 @@ function Home({ favouriteIds, onToggleFavourite }) {
         />
       </section>
 
-      <section className="filters" aria-label="Filter phones">
+      <button
+        type="button"
+        className="filters-toggle"
+        aria-expanded={showFilters}
+        aria-controls="phone-filters"
+        onClick={() => setShowFilters((current) => !current)}
+      >
+        {showFilters ? "Hide filters" : "Filter and sort"}
+        {activeFilterCount > 0 && ` (${activeFilterCount})`}
+      </button>
+      <section
+        id="phone-filters"
+        className={`filters${showFilters ? " filters--open" : ""}`}
+        aria-label="Filter phones"
+      >
         <label>
           Brand
           <select value={filters.brand} onChange={(event) => setFilter("brand", event.target.value)}>
@@ -243,7 +268,12 @@ function Compare() {
         <div className="comparison-table">
           <div className="comparison-row comparison-row--heading">
             <strong>Specification</strong>
-            {selected.map((phone, slot) => <strong key={slot}>{phone.model}</strong>)}
+            {selected.map((phone, slot) => (
+              <div key={slot} className="comparison-phone">
+                <PhoneImage phone={phone} className="comparison-phone__image" />
+                <strong>{phone.model}</strong>
+              </div>
+            ))}
           </div>
           {rows.map(([label, getValue]) => (
             <div className="comparison-row" key={label}>
@@ -328,6 +358,16 @@ function PhoneDetails({ favouriteIds, onToggleFavourite }) {
     };
   }, [id]);
 
+  // EXTERNAL API: today's exchange rates (GET /api/rates, which our server gets
+  // from the Frankfurter API), used to show the price in £ and $ as well as €.
+  // If they can't be loaded, the page simply shows the € price on its own.
+  const [rates, setRates] = useState(null);
+  useEffect(() => {
+    api("/rates")
+      .then(({ ok, data }) => ok && setRates(data))
+      .catch(() => {});
+  }, []);
+
   if (status === "loading") return <p role="status">Loading phone...</p>;
   if (status !== "ready") {
     return (
@@ -339,27 +379,54 @@ function PhoneDetails({ favouriteIds, onToggleFavourite }) {
   }
 
   return (
-    <article>
+    <article className="phone-details">
       <Link className="button-link" to="/">Back to phones</Link>
-      <p className="eyebrow">{phone.brand}</p>
-      <h1>{phone.model}</h1>
-      <dl className="details-list">
-        <dt>Lowest price</dt><dd>{formatPrice(phone.lowest_price)}</dd>
-        <dt>Release year</dt><dd>{phone.release_year}</dd>
-        <dt>Operating system</dt><dd>{phone.os}</dd>
-        <dt>Screen</dt><dd>{phone.screen_in}"</dd>
-        <dt>Chipset</dt><dd>{phone.chipset}</dd>
-        <dt>RAM</dt><dd>{phone.ram_gb} GB</dd>
-        <dt>Storage</dt><dd>{phone.storage_gb} GB</dd>
-        <dt>Battery</dt><dd>{phone.battery_mah} mAh</dd>
-        <dt>Camera</dt><dd>{phone.camera_mp} MP</dd>
-        <dt>Quality score</dt><dd>{phone.quality_score}/100</dd>
-        <dt>User rating</dt>
-        <dd>{phone.avg_rating != null ? `${phone.avg_rating}/5 (${phone.review_count} reviews)` : "No reviews yet"}</dd>
-      </dl>
-      <button type="button" onClick={() => onToggleFavourite(phone.id)}>
-        {favouriteIds.includes(phone.id) ? "Remove favourite" : "Add to favourites"}
-      </button>
+      {/* Mobile: photo, then name, price and button, then specs, stacked.
+          Wider screens: photo on the left, everything else on the right. */}
+      <div className="phone-details__top">
+        <PhoneImage
+          phone={phone}
+          className="phone-details__image"
+          alt={`${phone.brand} ${phone.model}`}
+          eager
+        />
+        <div>
+          <p className="eyebrow">{phone.brand}</p>
+          <h1>{phone.model}</h1>
+          <p className="phone-details__price">From {formatPrice(phone.lowest_price)}</p>
+          {rates && phone.lowest_price != null && (
+            <p className="phone-details__converted">
+              ≈ {formatCurrency(phone.lowest_price * rates.rates.GBP, "GBP")} ·
+              ≈ {formatCurrency(phone.lowest_price * rates.rates.USD, "USD")}
+              <span>
+                Exchange rates from{" "}
+                {new Date(rates.date).toLocaleDateString("en-IE", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
+                {" "}via the Frankfurter API
+              </span>
+            </p>
+          )}
+          <button type="button" onClick={() => onToggleFavourite(phone.id)}>
+            {favouriteIds.includes(phone.id) ? "Remove favourite" : "Add to favourites"}
+          </button>
+          <dl className="details-list">
+            <dt>Release year</dt><dd>{phone.release_year}</dd>
+            <dt>Operating system</dt><dd>{phone.os}</dd>
+            <dt>Screen</dt><dd>{phone.screen_in}"</dd>
+            <dt>Chipset</dt><dd>{phone.chipset}</dd>
+            <dt>RAM</dt><dd>{phone.ram_gb} GB</dd>
+            <dt>Storage</dt><dd>{phone.storage_gb} GB</dd>
+            <dt>Battery</dt><dd>{phone.battery_mah} mAh</dd>
+            <dt>Camera</dt><dd>{phone.camera_mp} MP</dd>
+            <dt>Quality score</dt><dd>{phone.quality_score}/100</dd>
+            <dt>User rating</dt>
+            <dd>
+              {phone.avg_rating != null
+                ? `${phone.avg_rating}/5 (${phone.review_count} ${phone.review_count === 1 ? "review" : "reviews"})`
+                : "No reviews yet"}
+            </dd>
+          </dl>
+        </div>
+      </div>
 
       <h2>Where to buy</h2>
       {phone.offers.length ? (

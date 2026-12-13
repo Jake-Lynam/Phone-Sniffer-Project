@@ -1,2 +1,5 @@
 node_modules/
 .env
+
+# Windows folder settings files
+desktop.ini
